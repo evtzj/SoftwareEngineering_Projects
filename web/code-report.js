@@ -17,13 +17,13 @@ export const metricPolicy = {
   lines:
     "按物理行计；混合行归代码，纯注释行归注释，空行单列，末尾换行不额外计行。Python 三引号字符串归代码。",
   functions:
-    "统计有实现的函数、方法及构造/析构函数；包含嵌套函数。JavaScript/TypeScript 包含箭头与匿名函数。C/C++/Java/C# 不计 lambda，C# 不计属性访问器。",
+    "统计有实现的函数、方法及构造/析构函数；包含嵌套函数。JavaScript/TypeScript 包含箭头与匿名函数。C/C++/Java/C# 不计 lambda，C# 不计属性访问器。CSS/JSON 不定义函数，函数个数为 0；HTML/Vue 统计内嵌 JavaScript/TypeScript script，SCSS 统计 @function/@mixin，SQL 支持美元引号或 BEGIN/END 函数体。",
   length:
     "函数长度为定义首行到末行的非空白行数（含签名、括号和注释行，排除空行及仅空格/制表符的行）；不含 Python 装饰器。嵌套函数各计一次，外层长度包含内层。",
   aggregation:
     "最大值、最小值、均值、中位数均针对同一语言全部函数长度；合计按所有函数重新计算，不平均各语言的均值。均值保留两位小数。",
   missing:
-    "无函数时函数个数为 0，长度指标为空；未支持或语法分析不完整时函数指标为空，界面显示 —，原因见文件明细。",
+    "无函数时函数个数为 0，长度指标为空；解析不完整时汇总已识别的有效函数，结果为部分统计；没有可用函数且解析不完整时显示 —，原因见文件明细。",
   headers:
     ".h 默认归 C；C++ 头文件请选择 .hpp/.hxx/.hh，或使用粘贴模式选择 C++。不展开宏、外部文件或条件编译。",
 };
@@ -45,6 +45,7 @@ function lengthStats(lengths) {
 function summarize(files, key) {
   const complete = files.every((f) => f.functionStatus === "complete");
   const lengths = files.flatMap((f) => f.functions.map((fn) => fn.length));
+  const available = complete || lengths.length > 0;
   const counts = files.reduce(
     (sum, f) => {
       for (const k of ["total", "code", "blank", "comment"]) sum[k] += f[k];
@@ -57,8 +58,8 @@ function summarize(files, key) {
     key,
     files: files.length,
     ...counts,
-    functionCount: complete ? lengths.length : null,
-    ...lengthStats(complete ? lengths : []),
+    functionCount: available ? lengths.length : null,
+    ...lengthStats(available ? lengths : []),
     functionStatus: complete ? "complete" : "incomplete",
   };
 }

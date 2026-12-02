@@ -67,8 +67,8 @@ test("多文件按全部函数加权；偶数中位数、空文件、无函数�
   const unsupported = buildCodeReport([
     await analyze("css", "body { color: red; }"),
   ]);
-  assert.equal(unsupported.total.functionCount, null);
-  assert.match(unsupported.files[0].warning, /仅统计行数/);
+  assert.equal(unsupported.total.functionCount, 0);
+  assert.equal(unsupported.files[0].functionStatus, "complete");
 });
 test("C/C++ 区分声明和定义；字符串及控制语句不增加函数个数", async () => {
   const row = await analyze(
@@ -212,4 +212,41 @@ test("CSV/JSON/XLSX 使用同一报告；工作表、数值和转义可读取", 
     strFromU8(unzipSync(reportXLSX(escaped))["xl/worksheets/sheet2.xml"]),
     /名字&lt;&amp;&quot;\.c/,
   );
+});
+
+ test("同一语言的错误文件不会隐藏已识别函数的汇总", async () => {
+  const good = await analyze("c", "int f() { return 0; }", "good.c");
+  const broken = await analyze("c", "int broken( {", "broken.c");
+  const report = buildCodeReport([good, broken]);
+  assert.equal(report.summary[0].files, 2);
+  assert.equal(report.summary[0].functionStatus, "incomplete");
+  assert.equal(report.summary[0].functionCount, 1);
+  for (const key of ["max", "min", "mean", "median"])
+    assert.equal(report.summary[0][key], 1);
+  assert.equal(report.total.functionCount, 1);
+});
+
+test("补齐 CSS/JSON、SCSS、SQL 和 HTML 内嵌函数统计", async () => {
+  for (const language of ["css", "json"]) {
+    const row = await analyze(language, language === "css" ? "a { color: red; }" : '{"x":1}');
+    assert.equal(row.functionStatus, "complete");
+    assert.equal(buildCodeReport([row]).total.functionCount, 0);
+    assert.equal(buildCodeReport([row]).total.max, null);
+  }
+  const scss = await analyze("scss", '@function size($x) {\n @return $x;\n}\n@mixin box { color: red; }');
+  assert.deepEqual(scss.functions.map(fn => fn.length), [3, 1]);
+  const sql = await analyze("sql", 'CREATE FUNCTION f() RETURNS int AS $$\n BEGIN RETURN 1; END;\n$$ LANGUAGE plpgsql;');
+  assert.equal(sql.functions.length, 1);
+  assert.equal(sql.functions[0].length, 3);
+  const html = await analyze("html", '<!-- <script>function fake(){}</script> -->\n<script>\nfunction f() { return 1; }\n</script>');
+  assert.equal(html.functions.length, 1);
+  assert.equal(html.functions[0].startLine, 3);
+  const all = buildCodeReport([scss, sql, html]);
+  assert.equal(all.total.functionCount, 4);
+});
+
+test("SQL 无法可靠确定方言控制流边界时明确标记部分统计", async () => {
+  const row = await analyze("sql", "CREATE PROCEDURE p() BEGIN IF x THEN SELECT 1; END IF; END;");
+  assert.equal(row.functionStatus, "partial");
+  assert.equal(row.functions.length, 0);
 });

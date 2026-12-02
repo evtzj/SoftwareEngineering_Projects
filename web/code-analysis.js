@@ -1,4 +1,5 @@
 import { Parser, Language } from "./vendor/tree-sitter.js";
+import { styleFunctions, sqlFunctions } from "./code-extra-analysis.js";
 import { countCode } from "./logic.js";
 
 const grammars = {
@@ -124,6 +125,28 @@ function countLines(source, comments) {
 
 export async function analyzeSource({ name, language, text }) {
   const source = text.replace(/\r\n?/g, "\n");
+  if (["css", "json", "scss", "sql", "html"].includes(language)) {
+    let functions = [], partial = false;
+    if (language === "scss" || language === "sql") {
+      ({ functions, partial } = language === "scss" ? styleFunctions(source) : sqlFunctions(source));
+    }
+    if (language === "html") {
+      // Mask HTML comments before looking for executable script blocks.
+      const document = source.replace(/<!--[\s\S]*?-->/g, value => value.replace(/[^\n]/g, " "));
+      for (const match of document.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
+        const type = /\btype\s*=\s*["']([^"']+)["']/i.exec(match[1])?.[1];
+        if (type && !["module", "text/javascript", "application/javascript", "text/typescript"].includes(type.toLowerCase())) continue;
+        const offset = match.index + match[0].indexOf(">") + 1;
+        const embedded = await analyzeSource({ name: "embedded." + (type === "text/typescript" ? "ts" : "js"), language: type === "text/typescript" ? "typescript" : "javascript", text: match[2] });
+        const lineOffset = source.slice(0, offset).split("\n").length - 1;
+        functions.push(...embedded.functions.map(fn => ({ ...fn, startLine: fn.startLine + lineOffset, endLine: fn.endLine + lineOffset })));
+        partial ||= embedded.functionStatus !== "complete";
+      }
+    }
+    return { name, language, ...countCode(source, language), functions,
+      functionStatus: partial ? "partial" : "complete",
+      warning: partial ? "部分函数定义无法识别，当前为部分统计；SQL 仅支持美元引号或 BEGIN/END 函数体" : "" };
+  }
   if (!grammars[language])
     return {
       name,
