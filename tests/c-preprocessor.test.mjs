@@ -124,3 +124,44 @@ int third() { return 3; }
     ["first", "second", "third"],
   );
 });
+
+test("文件前面的分支语法错误不遮住后面的共享函数体和初始化入口", async () => {
+  const row = await analyzeSource({
+    name: "branch-entry.c",
+    language: "c",
+    text: `
+#if FIRST
+unrelated invalid (
+#else
+int normal(void) { return 0; }
+#endif
+#if FAST
+static int fast_error(State *state, Object **error)
+#else
+static int slow_error(Object **error)
+#endif
+{ return 1; }
+#if OLD
+INIT init_module(void)
+#else
+INIT PyInit_module(void)
+#if MULTI
+{ return 0; }
+static int exec_module(Object *module)
+#endif
+#endif
+{ return 1; }
+`,
+  });
+  assert.deepEqual(
+    new Set(row.functions.map((f) => f.name)),
+    new Set([
+      "normal",
+      "fast_error",
+      "slow_error",
+      "init_module",
+      "PyInit_module",
+      "exec_module",
+    ]),
+  );
+});

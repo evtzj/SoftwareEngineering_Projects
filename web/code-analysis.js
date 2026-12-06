@@ -1,7 +1,11 @@
 import { Parser, Language } from "./vendor/tree-sitter.js";
 import { styleFunctions, sqlFunctions } from "./code-extra-analysis.js";
 import { countCode } from "./logic.js";
-import { conditionalSources, maskCLiterals } from "./code-preprocessor.js";
+import {
+  conditionalSources,
+  conditionalFunctionChunks,
+  maskCLiterals,
+} from "./code-preprocessor.js";
 
 const grammars = {
   c: "c",
@@ -285,7 +289,7 @@ export async function analyzeSource({ name, language, text }) {
     const comments = [],
       records = new Map();
     const sourceLines = source.split("\n");
-    const collect = (root, original = false, view = source) => {
+    const collect = (root, original = false, view = source, lineOffset = 0) => {
       const maskedSource = ["c", "cpp"].includes(language)
         ? maskCLiterals(view)
         : "";
@@ -315,14 +319,16 @@ export async function analyzeSource({ name, language, text }) {
               signature.name === "匿名函数"))
         )
           return;
-        const startLine = signature.startLine;
+        const startLine = signature.startLine + lineOffset;
         const endLine =
-          node.endPosition.row + (node.endPosition.column > 0 ? 1 : 0);
+          node.endPosition.row +
+          (node.endPosition.column > 0 ? 1 : 0) +
+          lineOffset;
         const length = sourceLines
           .slice(startLine - 1, endLine)
           .filter((line) => line.trim()).length;
         const name = signature.name;
-        const key = `${name}:${body.startPosition.row}:${body.startPosition.column}`;
+        const key = `${name}:${body.startPosition.row + lineOffset}:${body.startPosition.column}`;
         const previous = records.get(key);
         // 同一函数体在分支视图中可能重复出现，优先采用函数体完整的边界。
         if (previous && (!previous.bodyError || body.hasError)) {
@@ -336,6 +342,7 @@ export async function analyzeSource({ name, language, text }) {
         }
         records.set(key, {
           bodyError: body.hasError,
+          bodyStartLine: body.startPosition.row + 1 + lineOffset,
           fn: {
             name,
             startLine,
@@ -409,6 +416,25 @@ export async function analyzeSource({ name, language, text }) {
           }
         } finally {
           cppParser.delete();
+        }
+      }
+      const chunks = conditionalFunctionChunks(
+        source,
+        [...records.values()]
+          .map((record) => ({
+            startLine: record.bodyStartLine,
+            endLine: record.fn.endLine,
+          }))
+          .filter((body) => body.startLine),
+      );
+      for (const chunk of chunks) {
+        for (const view of conditionalSources(chunk.source)) {
+          const branchTree = parser.parse(view);
+          try {
+            collect(branchTree.rootNode, false, view, chunk.startLine - 1);
+          } finally {
+            branchTree.delete();
+          }
         }
       }
     }

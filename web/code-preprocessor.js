@@ -6,7 +6,7 @@ export function maskCLiterals(source) {
   );
 }
 
-export function conditionalSources(source) {
+function conditionalLayout(source) {
   const lines = source.split("\n"),
     masked = maskCLiterals(source).split("\n");
   const directives = new Set(),
@@ -21,16 +21,48 @@ export function conditionalSources(source) {
       directives.add(++index);
     const kind = directive[1];
     if (["if", "ifdef", "ifndef"].includes(kind)) {
-      const group = { branches: [{ start: index + 1, end: lines.length }] };
+      const group = {
+        start,
+        branches: [{ start: index + 1, end: lines.length }],
+      };
       groups.push(group);
       stack.push(group);
     } else if (["else", "elif"].includes(kind) && stack.length) {
       const group = stack.at(-1);
       group.branches.at(-1).end = start;
       group.branches.push({ start: index + 1, end: lines.length });
-    } else if (kind === "endif" && stack.length)
-      stack.pop().branches.at(-1).end = start;
+    } else if (kind === "endif" && stack.length) {
+      const group = stack.pop();
+      group.branches.at(-1).end = start;
+      group.end = start;
+    }
   }
+  return { lines, directives, groups };
+}
+
+// 条件签名后的共享函数体单独解析，避免文件前面不兼容的分支遮住定义。
+export function conditionalFunctionChunks(source, bodies) {
+  const { lines, groups } = conditionalLayout(source);
+  const endings = new Map(groups.map((group) => [group.end, group.start]));
+  const ranges = new Map();
+  for (const { startLine, endLine } of bodies) {
+    let start = startLine - 1;
+    for (let index = startLine - 2; index >= 0; index--) {
+      if (!lines[index].trim()) continue;
+      if (!/^\s*#\s*endif\b/.test(lines[index])) break;
+      if (endings.has(index)) start = Math.min(start, endings.get(index));
+    }
+    if (start < startLine - 1)
+      ranges.set(`${start}:${endLine}`, {
+        startLine: start + 1,
+        source: lines.slice(start, endLine).join("\n"),
+      });
+  }
+  return [...ranges.values()];
+}
+
+export function conditionalSources(source) {
+  const { lines, directives, groups } = conditionalLayout(source);
   if (!groups.length) return [];
   const views = [];
   const choices = Math.max(...groups.map((group) => group.branches.length));
