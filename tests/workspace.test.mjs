@@ -98,4 +98,12 @@ test("报告 JSON 保留历史指标，允许回看旧口径但拒绝混用口�
   assert.equal(legacy[0].report.policy.length, "另一种口径");
   assert.throws(() => compareSnapshots(legacy[0], raw[0]), /统计口径/);
   assert.throws(() => readReportBackup({ files: [] }), /报告 JSON/);
+  assert.throws(
+    () => readReportBackup({ ...report, functions: undefined }),
+    /报告 JSON/,
+  );
+  assert.throws(
+    () => readReportBackup({ ...report, total: { ...report.total, total: 4 } }),
+    /报告 JSON/,
+  );
 });

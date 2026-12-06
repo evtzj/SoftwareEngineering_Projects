@@ -91,6 +91,9 @@ test("批改分数等价、负数、余数、空白、非法输入", () => {
   assert.ok(answerMatches("2/4", "1/2"));
   assert.ok(answerMatches("0.5", "1/2"));
   assert.ok(answerMatches("-2", -2));
+  assert.ok(answerMatches("−2", -2));
+  assert.equal(answerMatches("0.00000000001", 0), false);
+  assert.equal(answerMatches("9007199254740992/9007199254740993", 1), false);
   assert.ok(answerMatches("3 余 1", "3余1"));
   for (const raw of ["", "1/0", "0x10", "Infinity", "hi"])
     assert.equal(answerMatches(raw, 16), false);

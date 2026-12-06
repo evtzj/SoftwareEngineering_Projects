@@ -165,3 +165,24 @@ static int exec_module(Object *module)
     ]),
   );
 });
+
+test("独立宏调用和上方注释不计入下一函数的起始行与长度", async () => {
+  const row = await analyzeSource({
+    name: "printf.c",
+    language: "c",
+    text: `STRTOX (long double, convert, lib_convert (s, &end))
+
+/* Output one character. */
+
+static void
+print_char (char c)
+{
+  putchar(c);
+}
+`,
+  });
+  assert.deepEqual(
+    row.functions.map((fn) => [fn.name, fn.startLine, fn.endLine, fn.length]),
+    [["print_char", 5, 9, 5]],
+  );
+});

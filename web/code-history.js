@@ -32,12 +32,28 @@ export function createSnapshot(
   };
 }
 export function validSnapshots(value) {
-  const counts = (row) =>
+  const count = (n) => Number.isSafeInteger(n) && n >= 0;
+  const lines = (row) =>
     row &&
-    ["files", "code", "blank", "comment", "total"].every(
-      (k) => Number.isFinite(row[k]) && row[k] >= 0,
-    ) &&
-    (row.functionCount === null || Number.isFinite(row.functionCount));
+    ["code", "blank", "comment", "total"].every((k) => count(row[k])) &&
+    row.total === row.code + row.blank + row.comment;
+  const metric = (n) => n === null || (Number.isFinite(n) && n >= 0);
+  const totals = (row) =>
+    lines(row) &&
+    count(row.files) &&
+    typeof row.language === "string" &&
+    ["functionCount", "max", "min", "mean", "median"].every((k) =>
+      metric(row[k]),
+    );
+  const definition = (fn) =>
+    fn &&
+    typeof fn.name === "string" &&
+    count(fn.startLine) &&
+    fn.startLine > 0 &&
+    count(fn.endLine) &&
+    fn.endLine >= fn.startLine &&
+    count(fn.length) &&
+    fn.length <= fn.endLine - fn.startLine + 1;
   return (
     Array.isArray(value) &&
     new Set(value.map((s) => s?.id)).size === value.length &&
@@ -49,18 +65,29 @@ export function validSnapshots(value) {
         typeof s.date === "string" &&
         Number.isFinite(Date.parse(s.date)) &&
         s.report &&
+        s.report.policy &&
+        typeof s.report.policy === "object" &&
+        Object.values(s.report.policy).every((v) => typeof v === "string") &&
         Array.isArray(s.report.files) &&
+        Array.isArray(s.report.functions) &&
+        s.report.functions.every(
+          (fn) =>
+            definition(fn) &&
+            typeof fn.file === "string" &&
+            typeof fn.language === "string",
+        ) &&
         Array.isArray(s.report.summary) &&
-        counts(s.report.total) &&
-        s.report.summary.every(counts) &&
+        totals(s.report.total) &&
+        s.report.summary.every(
+          (row) => totals(row) && Object.hasOwn(languages, row.key),
+        ) &&
         s.report.files.every(
           (f) =>
+            lines(f) &&
             typeof f.name === "string" &&
             Object.hasOwn(languages, f.language) &&
             Array.isArray(f.functions) &&
-            ["code", "blank", "comment", "total"].every(
-              (k) => Number.isFinite(f[k]) && f[k] >= 0,
-            ),
+            f.functions.every(definition),
         ),
     )
   );

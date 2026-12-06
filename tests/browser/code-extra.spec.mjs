@@ -19,6 +19,6 @@ test('附加语言在浏览器解析并汇总，不将无函数文件标成失�
   for (const key of ['css', 'json']) {
     const row = report.summary.find(r => r.key === key);
     expect(row.functionCount).toBe(0);
-    expect(row.max).toBeNull();
+    expect(row.max).toBe(0);
   }
 });

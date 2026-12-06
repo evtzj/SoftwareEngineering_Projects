@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { analyzeSource } from "../web/code-analysis.js";
-import { buildCodeReport, reportCSV } from "../web/code-report.js";
+import { buildCodeReport, reportCSV, reportTables } from "../web/code-report.js";
 import { reportXLSX } from "../web/code-xlsx.js";
 import { codeSamples } from "../web/code-samples.js";
 import { unzipSync, strFromU8 } from "../web/vendor/fflate.js";
@@ -63,7 +63,7 @@ test("多文件按全部函数加权；偶数中位数、空文件、无函数�
   const noFunctions = buildCodeReport([await analyze("c", "int value = 1;")])
     .summary[0];
   assert.equal(noFunctions.functionCount, 0);
-  assert.equal(noFunctions.min, null);
+  assert.deepEqual([noFunctions.max, noFunctions.min, noFunctions.mean, noFunctions.median], [0, 0, 0, 0]);
   const unsupported = buildCodeReport([
     await analyze("css", "body { color: red; }"),
   ]);
@@ -192,6 +192,8 @@ test("语法错误保留行数并标记不完整，不用 0 假装分析成功",
   const report = buildCodeReport([r]);
   assert.equal(report.total.functionCount, null);
   assert.equal(report.total.mean, null);
+  assert.match(reportCSV(report), /"Python","1","2","0","0","2","未识别","未识别","未识别","未识别","未识别"/);
+  assert.match(reportCSV(report), /"Java","0","0","0","0","0","0","0","0","0","0"/);
 });
 test("CSV/JSON/XLSX 使用同一报告；工作表、数值和转义可读取", async () => {
   const files = [];
@@ -220,6 +222,8 @@ test("CSV/JSON/XLSX 使用同一报告；工作表、数值和转义可读取", 
   const report = buildCodeReport([good, broken]);
   assert.equal(report.summary[0].files, 2);
   assert.equal(report.summary[0].functionStatus, "incomplete");
+  const partial = reportTables(report)[1].rows.find(row => row.functionStatus === "partial");
+  assert.equal(partial.functionCount, partial.functions.length || "未识别");
   assert.equal(report.summary[0].functionCount, 1);
   for (const key of ["max", "min", "mean", "median"])
     assert.equal(report.summary[0][key], 1);
@@ -231,7 +235,7 @@ test("补齐 CSS/JSON、SCSS、SQL 和 HTML 内嵌函数统计", async () => {
     const row = await analyze(language, language === "css" ? "a { color: red; }" : '{"x":1}');
     assert.equal(row.functionStatus, "complete");
     assert.equal(buildCodeReport([row]).total.functionCount, 0);
-    assert.equal(buildCodeReport([row]).total.max, null);
+    assert.equal(buildCodeReport([row]).total.max, 0);
   }
   const scss = await analyze("scss", '@function size($x) {\n @return $x;\n}\n@mixin box { color: red; }');
   assert.deepEqual(scss.functions.map(fn => fn.length), [3, 1]);

@@ -147,6 +147,35 @@ const cControlWords = new Set([
   "return",
 ]);
 function cSignature(node, body, parser, maskedSource) {
+  const prefix = node.firstNamedChild;
+  if (node.hasError && prefix?.type === "macro_type_specifier") {
+    const header = maskedSource.slice(prefix.endIndex, body.startIndex);
+    const start = header.search(/\S/);
+    if (start >= 0 && header.slice(0, start).includes("\n")) {
+      // 行首的独立宏调用有时被当成后续函数的返回类型。
+      const probe = parser.parse(header.slice(start) + "{}");
+      try {
+        const definition = probe.rootNode.firstNamedChild;
+        if (
+          !probe.rootNode.hasError &&
+          probe.rootNode.namedChildCount === 1 &&
+          definition?.type === "function_definition" &&
+          functionName(definition) === functionName(node)
+        ) {
+          const startLine =
+            node.startPosition.row +
+            1 +
+            maskedSource
+              .slice(node.startIndex, prefix.endIndex + start)
+              .split("\n").length -
+            1;
+          return { name: functionName(definition), startLine };
+        }
+      } finally {
+        probe.delete();
+      }
+    }
+  }
   let declarator = node.childForFieldName("declarator");
   if (!declarator?.hasError)
     return { name: functionName(node), startLine: node.startPosition.row + 1 };
