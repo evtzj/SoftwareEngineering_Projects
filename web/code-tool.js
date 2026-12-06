@@ -33,6 +33,10 @@ let rows = [],
   busy = false,
   message = "",
   worker;
+let restoredReport = null;
+function currentReport() {
+  return restoredReport || buildCodeReport(rows);
+}
 let archives = [];
 try {
   const stored = JSON.parse(
@@ -207,7 +211,7 @@ export function codeView() {
     <section class="panel code-report-panel"><div class="report-heading"><div><span class="eyebrow">ANALYSIS REPORT</span><h2>语言汇总</h2><p class="active-report-name" id="active-report-name">${escape(reportName || "当前统计结果")}</p></div><div class="report-exports"><button class="button outline small" data-export="csv" id="export-code">导出 CSV</button><button class="button outline small" data-export="json">导出 JSON</button><button class="button primary small" data-export="xlsx">导出 Excel</button></div></div><div class="snapshot-save"><label>报告名称<input id="snapshot-name" value="${escape(reportName)}" maxlength="80" placeholder="例如：项目初版"></label><button class="button outline small" id="save-snapshot">保存到历史</button></div><p class="report-caption">最大值、最小值、均值和中位数：函数的非空白行数，单位为行。CSS/JSON 等无函数时个数为 0，长度指标显示 —（不适用）。窄屏下可横向滚动表格。</p><div id="code-summary"></div><div id="code-insights"></div>
     <div class="code-details-grid"><div class="files-page"><h3>文件明细</h3><p class="table-hint">左右滑动表格，查看全部指标 →</p><div class="detail-toolbar"><label>搜索文件路径<input id="file-search" type="search" value="${escape(fileQuery)}" placeholder="例如 src/ 或 .py"></label><label>语言<select id="file-language"><option value="">全部语言</option>${[...new Set(rows.map((r) => r.language))].map((key) => `<option value="${key}" ${fileLanguage === key ? "selected" : ""}>${languages[key].label}</option>`).join("")}</select></label><label>分析状态<select id="file-state"><option value="all">全部文件</option><option value="incomplete" ${fileState === "incomplete" ? "selected" : ""}>函数分析不完整</option></select></label><span id="file-count" role="status"></span></div><div id="code-files-table"></div><div class="detail-pagination" id="file-pagination"></div></div><div class="functions-page"><h3>函数明细</h3><p class="table-hint">左右滑动表格，查看完整路径及行号 →</p><div class="function-toolbar"><label>搜索文件或函数<input id="function-search" value="${escape(functionQuery)}" placeholder="例如 main 或 src/"></label><label>排列方式<select id="function-order"><option value="source" ${functionOrder === "source" ? "selected" : ""}>按源码顺序</option><option value="length" ${functionOrder === "length" ? "selected" : ""}>按长度降序</option></select></label><span id="function-count"></span></div><div id="function-location" class="function-location"></div><div id="code-functions-table"></div><div class="detail-pagination" id="function-pagination"></div></div></div></section>
     ${archiveView()}<details class="code-policy"><summary>统计口径与实现思路</summary><dl>${Object.entries(
-      metricPolicy,
+      restoredReport?.policy || metricPolicy,
     )
       .map(
         ([key, value]) =>
@@ -259,11 +263,18 @@ function renderFunctions(report) {
           ["startLine", "起始行"],
           ["endLine", "结束行"],
           ["length", "非空白行数"],
+          ["analysis", "定义状态"],
         ],
-        functions.slice(
-          functionPage * DETAIL_PAGE_SIZE,
-          (functionPage + 1) * DETAIL_PAGE_SIZE,
-        ),
+        functions
+          .map((fn) => ({
+            ...fn,
+            analysis:
+              fn.status === "complete" ? "已定位" : "已定位 · 解析有警告",
+          }))
+          .slice(
+            functionPage * DETAIL_PAGE_SIZE,
+            (functionPage + 1) * DETAIL_PAGE_SIZE,
+          ),
       )
     : '<p class="empty-inline">没有符合条件的函数。</p>';
   renderDetailPagination("function", functionPage, functions.length, (next) => {
@@ -300,7 +311,7 @@ function renderFiles() {
         .slice(filePage * DETAIL_PAGE_SIZE, (filePage + 1) * DETAIL_PAGE_SIZE)
         .map(
           (r) =>
-            `<tr><td>${escape(r.name)}</td><td>${languages[r.language].label}</td><td>${number(r.code)}</td><td>${number(r.comment)}</td><td>${number(r.blank)}</td><td>${r.functionStatus === "complete" && r.functions.length ? `<button class="file-functions-link" data-functions-in-file="${escape(r.name)}" aria-label="查看 ${escape(r.name)} 的函数">${r.functions.length} ↗</button>` : r.functionStatus === "complete" ? "0" : "—"}</td><td><span class="status-pill ${r.warning ? "status-warning" : "status-complete"}">${escape(r.warning || "完成")}</span></td></tr>`,
+            `<tr><td>${escape(r.name)}</td><td>${languages[r.language].label}</td><td>${number(r.code)}</td><td>${number(r.comment)}</td><td>${number(r.blank)}</td><td>${r.functions.length ? `<button class="file-functions-link" data-functions-in-file="${escape(r.name)}" aria-label="查看 ${escape(r.name)} 的函数">${r.functions.length}${r.functionStatus === "complete" ? "" : "（部分）"} ↗</button>` : r.functionStatus === "complete" ? "0" : "—"}</td><td><span class="status-pill ${r.warning ? "status-warning" : "status-complete"}">${escape(r.warning || "完成")}</span></td></tr>`,
         )
         .join("")}</tbody></table></div>`
     : '<p class="empty-inline">没有符合条件的文件。</p>';
@@ -320,7 +331,7 @@ function renderFiles() {
 }
 function renderResults() {
   if (!$("#code-summary")) return;
-  const report = buildCodeReport(rows),
+  const report = currentReport(),
     total = report.total;
   $("#code-overview").innerHTML = rows.length
     ? `<div class="stat-total"><span>总行数 <small>/ ${rows.length} 个文件</small></span><strong>${number(total.total)}</strong></div><div class="code-stats">${[
@@ -447,6 +458,7 @@ async function processFiles(files, acquired = false) {
       }
     }
     rows = next.sort((a, b) => a.name.localeCompare(b.name));
+    restoredReport = null;
     resetDetails();
     reportName =
       next.length === 1
@@ -493,6 +505,7 @@ export function bindCode() {
       ].slice(0, 10);
       if (!storeArchives(next)) return;
       rows = structuredClone(imported[0].report.files);
+      restoredReport = structuredClone(imported[0].report);
       reportName = imported[0].name;
       resetDetails();
       comparison = null;
@@ -517,6 +530,7 @@ export function bindCode() {
       reportName ||
       `统计报告 ${archives.length + 1}`;
     const snapshot = createSnapshot(name, rows);
+    snapshot.report = structuredClone(currentReport());
     reportName = name;
     if (storeArchives([snapshot, ...archives].slice(0, 10))) {
       setStatus(`已保存“${name}”，可在“历史与对比”中查看。`);
@@ -530,6 +544,7 @@ export function bindCode() {
         const snapshot = archives.find((s) => s.id === b.dataset.archiveOpen);
         if (!snapshot) return;
         rows = structuredClone(snapshot.report.files);
+        restoredReport = structuredClone(snapshot.report);
         reportName = snapshot.name;
         resetDetails();
         selectedFunction = null;
@@ -667,6 +682,7 @@ export function bindCode() {
   $("#clear-code").onclick = () => {
     if (busy) return;
     rows = [];
+    restoredReport = null;
     reportName = "";
     resetDetails();
     selectedFunction = null;
@@ -678,7 +694,7 @@ export function bindCode() {
   document.querySelectorAll("[data-export]").forEach(
     (button) =>
       (button.onclick = async () => {
-        const report = buildCodeReport(rows);
+        const report = currentReport();
         try {
           if (button.dataset.export === "csv")
             download(

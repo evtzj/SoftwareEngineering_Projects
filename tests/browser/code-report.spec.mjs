@@ -99,16 +99,14 @@ test("上传源码排除空行；错误源码及空文件提供明确状态", as
   ]);
   await expect(page.locator("#code-status")).toContainText("已统计 2 个文件");
   await expect(
-    page.locator("#code-functions-table tbody tr td").last(),
+    page.locator("#code-functions-table tbody tr").first().locator("td").nth(4),
   ).toHaveText("3");
   await page.getByRole("link", { name: "1. 导入源码", exact: true }).click();
-  await page
-    .locator("#code-files")
-    .setInputFiles({
-      name: "broken.py",
-      mimeType: "text/plain",
-      buffer: Buffer.from("def f(:\n    return 1"),
-    });
+  await page.locator("#code-files").setInputFiles({
+    name: "broken.py",
+    mimeType: "text/plain",
+    buffer: Buffer.from("def f(:\n    return 1"),
+  });
   await expect(page.locator("#code-status")).toContainText("已统计 1 个文件");
   await expect(page.locator(".analysis-warning")).toBeVisible();
   await expect(page.locator("#code-files-table")).toContainText("语法错误");

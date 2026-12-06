@@ -377,3 +377,27 @@
     font-size: 35px;
   }
 }
+.functions-page #code-functions-table table {
+  table-layout: fixed;
+  min-width: 1100px;
+}
+#code-functions-table th:nth-child(1) {
+  width: 32%;
+}
+#code-functions-table th:nth-child(2) {
+  width: 34%;
+}
+#code-functions-table th:nth-child(3),
+#code-functions-table th:nth-child(4) {
+  width: 7%;
+}
+#code-functions-table th:nth-child(5) {
+  width: 8%;
+}
+#code-functions-table th:nth-child(6) {
+  width: 12%;
+}
+#code-functions-table th,
+#code-functions-table td {
+  overflow-wrap: anywhere;
+}

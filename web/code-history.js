@@ -1,5 +1,5 @@
 import { languages } from "./logic.js";
-import { buildCodeReport, metricPolicy } from "./code-report.js";
+import { buildCodeReport } from "./code-report.js";
 export function readReportBackup(value, name = "导入报告") {
   const snapshots = Array.isArray(value)
     ? value
@@ -14,16 +14,8 @@ export function readReportBackup(value, name = "导入报告") {
       ];
   if (!snapshots.length || !validSnapshots(snapshots))
     throw new Error("请选择本网站导出的报告 JSON 或历史备份。");
-  if (
-    snapshots.some(
-      (s) => JSON.stringify(s.report.policy) !== JSON.stringify(metricPolicy),
-    )
-  )
-    throw new Error("报告的统计口径与当前版本不同，请使用原版本查看。");
-  return snapshots.map((s) => ({
-    ...s,
-    report: buildCodeReport(structuredClone(s.report.files)),
-  }));
+  // 导入的是历史结果，不用当前分析规则重写过去的数字。
+  return structuredClone(snapshots);
 }
 export function createSnapshot(
   name,

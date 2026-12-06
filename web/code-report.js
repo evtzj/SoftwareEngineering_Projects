@@ -17,7 +17,7 @@ export const metricPolicy = {
   lines:
     "按物理行计；混合行归代码，纯注释行归注释，空行单列，末尾换行不额外计行。Python 三引号字符串归代码。",
   functions:
-    "统计有实现的函数、方法及构造/析构函数；包含嵌套函数。JavaScript/TypeScript 包含箭头与匿名函数。C/C++/Java/C# 不计 lambda，C# 不计属性访问器。CSS/JSON 不定义函数，函数个数为 0；HTML/Vue 统计内嵌 JavaScript/TypeScript script，SCSS 统计 @function/@mixin，SQL 支持美元引号或 BEGIN/END 函数体。",
+    "统计有实现的函数、方法及构造/析构函数；包含嵌套函数。Python 统计 def/async def，不计 lambda。JavaScript/TypeScript 包含箭头与匿名函数。C/C++/Java/C# 不计 lambda，C# 不计属性访问器。CSS/JSON 不定义函数，函数个数为 0；HTML/Vue 统计内嵌 JavaScript/TypeScript script，SCSS 统计 @function/@mixin，SQL 支持美元引号或 BEGIN/END 函数体。",
   length:
     "函数长度为定义首行到末行的非空白行数（含签名、括号和注释行，排除空行及仅空格/制表符的行）；不含 Python 装饰器。嵌套函数各计一次，外层长度包含内层。",
   aggregation:
@@ -25,7 +25,7 @@ export const metricPolicy = {
   missing:
     "无函数时函数个数为 0，长度指标为空；解析不完整时汇总已识别的有效函数，结果为部分统计；没有可用函数且解析不完整时显示 —，原因见文件明细。",
   headers:
-    ".h 默认归 C；C++ 头文件请选择 .hpp/.hxx/.hh，或使用粘贴模式选择 C++。不展开宏、外部文件或条件编译。",
+    ".h 默认归 C；C++ 头文件请选择 .hpp/.hxx/.hh，或使用粘贴模式选择 C++。C/C++ 遇到解析问题时尝试保留条件分支中可定位的函数，按名称与函数体位置合并重复记录；不求宏值、不展开宏或外部文件，也不等同于某个编译配置的有效函数数。",
 };
 function lengthStats(lengths) {
   if (!lengths.length)
@@ -87,7 +87,7 @@ export function buildCodeReport(files) {
         file: f.name,
         language: languages[f.language].label,
         ...fn,
-        status: f.functionStatus,
+        status: fn.status || f.functionStatus,
       })),
     ),
   };
