@@ -22,10 +22,22 @@ export const languages = {
 };
 
 export function detectLanguage(filename) {
-  const extension = filename.split(".").pop().toLowerCase();
+  const extension = /\.([^.\/]+)$/.exec(filename)?.[1].toLowerCase();
   return Object.keys(languages).find((key) =>
     languages[key].extensions.includes(extension),
   );
+}
+
+const ignoredSourceDirectories = new Set([
+  ".git", ".tools", "node_modules", ".venv", "venv", "__pycache__",
+]);
+
+export function sourceLanguage(path) {
+  const parts = path.split("/");
+  const name = parts.pop();
+  return parts.some(part => ignoredSourceDirectories.has(part))
+    ? undefined
+    : detectLanguage(name);
 }
 
 // 统计物理行：含代码和注释的混合行归为代码行，结尾换行不额外计一行。

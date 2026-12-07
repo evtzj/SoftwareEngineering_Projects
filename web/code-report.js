@@ -17,19 +17,23 @@ export const metricPolicy = {
   lines:
     "按物理行计；混合行归代码，纯注释行归注释，空行单列，末尾换行不额外计行。Python 三引号字符串归代码。",
   functions:
-    "统计有实现的函数、方法及构造/析构函数；包含嵌套函数。JavaScript/TypeScript 包含箭头与匿名函数。C/C++/Java/C# 不计 lambda，C# 不计属性访问器。CSS/JSON 不定义函数，函数个数为 0；HTML/Vue 统计内嵌 JavaScript/TypeScript script，SCSS 统计 @function/@mixin，SQL 支持美元引号或 BEGIN/END 函数体。",
+    "统计有实现的函数、方法及构造/析构函数；包含嵌套函数。Python 统计 def/async def，不计 lambda。JavaScript/TypeScript 包含箭头与匿名函数。C/C++/Java/C# 不计 lambda，C# 不计属性访问器。CSS/JSON 不定义函数，函数个数为 0；HTML/Vue 统计内嵌 JavaScript/TypeScript script，SCSS 统计 @function/@mixin，SQL 支持美元引号或 BEGIN/END 函数体。",
   length:
     "函数长度为定义首行到末行的非空白行数（含签名、括号和注释行，排除空行及仅空格/制表符的行）；不含 Python 装饰器。嵌套函数各计一次，外层长度包含内层。",
   aggregation:
     "最大值、最小值、均值、中位数均针对同一语言全部函数长度；合计按所有函数重新计算，不平均各语言的均值。均值保留两位小数。",
   missing:
-    "无函数时函数个数为 0，长度指标为空；解析不完整时汇总已识别的有效函数，结果为部分统计；没有可用函数且解析不完整时显示 —，原因见文件明细。",
+    "确认无函数时，函数个数和四个长度指标均填 0。解析不完整时汇总可定位的定义并标明部分统计；没有可用结果时，表格写“未识别”，JSON 保留 null。",
   headers:
-    ".h 默认归 C；C++ 头文件请选择 .hpp/.hxx/.hh，或使用粘贴模式选择 C++。不展开宏、外部文件或条件编译。",
+    ".h 默认归 C；C++ 头文件请选择 .hpp/.hxx/.hh，或使用粘贴模式选择 C++。C/C++ 遇到解析问题时尝试保留条件分支中可定位的函数，按名称与函数体位置合并重复记录；不求宏值、不展开宏或外部文件，也不等同于某个编译配置的有效函数数。",
+  input:
+    "按扩展名纳入支持的源码。Python 源文件指 .py，类型声明文件 .pyi 不计入。保留 coverage、vendor、build、dist 目录内的源码，跳过版本控制元数据、依赖环境和缓存。",
 };
-function lengthStats(lengths) {
-  if (!lengths.length)
-    return { max: null, min: null, mean: null, median: null };
+function lengthStats(lengths, available) {
+  if (!lengths.length) {
+    const empty = available ? 0 : null;
+    return { max: empty, min: empty, mean: empty, median: empty };
+  }
   const sorted = [...lengths].sort((a, b) => a - b),
     mid = Math.floor(sorted.length / 2);
   return {
@@ -59,7 +63,7 @@ function summarize(files, key) {
     files: files.length,
     ...counts,
     functionCount: available ? lengths.length : null,
-    ...lengthStats(available ? lengths : []),
+    ...lengthStats(lengths, available),
     functionStatus: complete ? "complete" : "incomplete",
   };
 }
@@ -87,17 +91,25 @@ export function buildCodeReport(files) {
         file: f.name,
         language: languages[f.language].label,
         ...fn,
-        status: f.functionStatus,
+        status: fn.status || f.functionStatus,
       })),
     ),
   };
+}
+export function summaryRows(report) {
+  return [...report.summary, report.total].map((row) => {
+    const values = { ...row };
+    for (const key of ["functionCount", "max", "min", "mean", "median"])
+      values[key] ??= row.functionCount === 0 ? 0 : "未识别";
+    return values;
+  });
 }
 export function reportTables(report) {
   return [
     {
       name: "语言汇总",
       columns: summaryColumns,
-      rows: [...report.summary, report.total],
+      rows: summaryRows(report),
     },
     {
       name: "文件明细",
@@ -115,7 +127,9 @@ export function reportTables(report) {
         ...f,
         languageLabel: languages[f.language].label,
         functionCount:
-          f.functionStatus === "complete" ? f.functions.length : null,
+          f.functionStatus === "complete" || f.functions.length
+            ? f.functions.length
+            : "未识别",
       })),
     },
     {

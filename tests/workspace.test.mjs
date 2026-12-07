@@ -6,7 +6,11 @@ import {
   questionState,
 } from "../web/practice-session.js";
 import { practiceStats, pendingPlans } from "../web/activity.js";
-import { readReportBackup, createSnapshot } from "../web/code-history.js";
+import {
+  readReportBackup,
+  createSnapshot,
+  compareSnapshots,
+} from "../web/code-history.js";
 import { buildCodeReport } from "../web/code-report.js";
 
 test("练习备份恢复答案、页码和零秒交卷，不保存重复的批改明细", () => {
@@ -63,7 +67,7 @@ test("累计正确率按题量计算，计划先展示逾期事项且不修改�
   );
 });
 
-test("报告 JSON 与历史备份可恢复完整指标，保留解析缺失并拒绝不同口径", () => {
+test("报告 JSON 保留历史指标，允许回看旧口径但拒绝混用口径比较", () => {
   const files = [
     {
       name: "demo.py",
@@ -87,9 +91,19 @@ test("报告 JSON 与历史备份可恢复完整指标，保留解析缺失并�
     readReportBackup(JSON.parse(JSON.stringify(snapshots))),
     snapshots,
   );
-  assert.throws(
-    () => readReportBackup({ ...report, policy: { length: "另一种口径" } }),
-    /统计口径/,
-  );
+  const legacy = readReportBackup({
+    ...report,
+    policy: { length: "另一种口径" },
+  });
+  assert.equal(legacy[0].report.policy.length, "另一种口径");
+  assert.throws(() => compareSnapshots(legacy[0], raw[0]), /统计口径/);
   assert.throws(() => readReportBackup({ files: [] }), /报告 JSON/);
+  assert.throws(
+    () => readReportBackup({ ...report, functions: undefined }),
+    /报告 JSON/,
+  );
+  assert.throws(
+    () => readReportBackup({ ...report, total: { ...report.total, total: 4 } }),
+    /报告 JSON/,
+  );
 });

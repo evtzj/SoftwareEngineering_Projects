@@ -1,5 +1,8 @@
 import { defineConfig } from "@playwright/test";
 
+const port = 3019;
+const baseURL = `http://127.0.0.1:${port}`;
+
 export default defineConfig({
   testDir: "./tests/browser",
   fullyParallel: false,
@@ -7,12 +10,13 @@ export default defineConfig({
   reporter: "list",
   webServer: {
     command: "node server.mjs",
-    url: "http://127.0.0.1:3000",
-    reuseExistingServer: true,
+    url: baseURL,
+    env: { PORT: String(port) },
+    reuseExistingServer: false,
     timeout: 10000,
   },
   use: {
-    baseURL: "http://127.0.0.1:3000",
+    baseURL,
     viewport: { width: 1440, height: 1000 },
     channel: "chrome",
   },

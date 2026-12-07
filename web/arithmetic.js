@@ -203,29 +203,27 @@ export function generateQuestions(input, random = Math.random) {
   return questions;
 }
 export function answerMatches(raw, expected) {
-  const text = String(raw).trim();
+  const text = String(raw).trim().replaceAll("−", "-");
   if (!text) return false;
   if (String(expected).includes("余"))
     return text.replace(/\s/g, "") === expected;
   const parse = (text) => {
     if (/^[+-]?\d+\s*\/\s*[+-]?\d+$/.test(text)) {
-      const [n, d] = text.split("/").map(Number);
-      return d ? fraction(n, d) : null;
+      const [n, d] = text.split("/").map(BigInt);
+      return d ? { n, d } : null;
     }
-    if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text)) return null;
-    const v = Number(text);
-    return Number.isFinite(v) ? v : null;
+    const decimal = /^([+-]?)(\d*)(?:\.(\d*))?$/.exec(text);
+    if (!decimal || !(decimal[2] || decimal[3])) return null;
+    const [, sign, integer, fractional = ""] = decimal;
+    return {
+      n: BigInt(sign + integer + fractional),
+      d: 10n ** BigInt(fractional.length),
+    };
   };
   const actual = parse(text),
     target = parse(String(expected));
-  if (actual === null || target === null) return false;
-  if (typeof actual === "object" && typeof target === "object")
-    return actual.n === target.n && actual.d === target.d;
-  return (
-    Math.abs(
-      (typeof actual === "object" ? numeric(actual) : actual) -
-        (typeof target === "object" ? numeric(target) : target),
-    ) < 1e-10
+  return Boolean(
+    actual && target && actual.n * target.d === target.n * actual.d,
   );
 }
 export function gradeQuestions(questions, answers) {
